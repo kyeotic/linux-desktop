@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+
+# System setup for the Linux desktop that stow can't do. Idempotent.
+#
+# Dotfiles' scripts/install_apps runs this when the repo is cloned at
+# ~/dev/linux-desktop (or $LINUX_DESKTOP_ROOT). Run it by hand after changing
+# anything under system/. The ~/.config and ~ files are linked by dotfiles'
+# scripts/stow, not here.
+
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# udev rules (e.g. Keychron WebHID access, hiding the foot pedal's game pad).
+# Copied, not symlinked: udev can read rules before /home is mounted.
+udev_changed=0
+for rule in "$root"/system/udev/rules.d/*.rules; do
+  dest="/etc/udev/rules.d/$(basename "$rule")"
+  if ! cmp -s "$rule" "$dest"; then
+    sudo install -m 644 "$rule" "$dest"
+    udev_changed=1
+  fi
+done
+if ((udev_changed)); then
+  sudo udevadm control --reload-rules
+  sudo udevadm trigger
+fi
