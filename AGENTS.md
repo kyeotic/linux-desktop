@@ -28,7 +28,7 @@ skip it, and keep it updated. Update this file and `omarchy.md` when the layout 
 |---|---|---|
 | `config/` | `~/.config` files: `hypr/`, `omarchy/` (shell.json, bar scripts, hooks, plugins, theme), `MangoHud/`, `steam-ptt/`, `wayscrollshot/`, `systemd/user/` | linked by dotfiles' `scripts/stow` |
 | `home/` | `~` files (`.local/share/applications/discord.desktop`) | linked by `scripts/stow` |
-| `hosts/<hostname>/config/` | this machine's `~/.config` files (omanir: `hypr/monitors.lua`, `hypr/autostart.lua`) | linked by `scripts/stow` on that host only (`uname -n`) |
+| `hosts/<hostname>/config/` | this machine's `~/.config` files (omanir: `hypr/monitors.lua`, `hypr/autostart.lua`, loaded with `o.require_optional`) | linked by `scripts/stow` on that host only (`uname -n`) |
 | `zsh/*.zsh` | shell functions | sourced by dotfiles' `.zshrc` |
 | `system/etc/`, `hosts/<hostname>/etc/` | files copied to the same path under `/etc` (udev rules, SDDM autologin; omanir: NVIDIA suspend override) | `system/apply` |
 | `system/boot/limine-header.conf` | colors/branding above the first entry in `/boot/limine.conf` | `system/apply` |

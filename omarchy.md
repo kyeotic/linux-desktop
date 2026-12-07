@@ -27,41 +27,46 @@ and restore the repo version.
 
 ### `config/` (linked to `~/.config` wherever this repo is cloned)
 
-- **`hypr/*.lua`**: Hyprland user overrides. `monitors.lua` and `autostart.lua` are
-  per-machine, so they live in `hosts/<hostname>/config/hypr/` (see Monitors below).
-  - `hyprland.lua` sets `MANGOHUD=1` for all Vulkan apps (see Game stats bar widget).
-  - `hyprland.lua` has `window.open`/`window.close` hooks so the Omarchy screensaver only
-    shows on the monitor at 0,0. The others are switched off (DPMS, with
-    `mouse_move_enables_dpms` turned off while they're blanked) and their screensaver copy
-    is made invisible. The copy isn't closed, because closing one makes
-    `omarchy-screensaver` kill all of them.
-  - `hyprland.lua` sets `MOZ_WAKE_LOCK_TYPE=WaylandIdleInhibit` so Firefox video playback
-    blocks the screensaver. By default Firefox uses the desktop portal, whose GTK backend
-    does nothing on Hyprland.
-  - `hyprland.lua` sets `force_rgbx` on fullscreen Firefox windows, so Hyprland ignores
-    their alpha channel. Without it the wallpaper showed faintly through black frames of
-    fullscreen YouTube, although Hyprland's opacity for Firefox is 1. It's limited to
-    fullscreen so menus and popups keep their rounded corners.
-  - `global-workspaces.lua` (required from `hyprland.lua`) undoes 4.5's per-monitor
-    workspaces (`default/hypr/monitor-workspaces.lua`, where each monitor owns its own
-    1-10 and Super+N acts on the focused monitor). It restores one shared set, 1-10:
+- **`hypr/`**: the whole Hyprland config. It loads nothing from Omarchy's
+  `/usr/share/omarchy/default/hypr`: the parts that are kept were copied in (CachyOS
+  migration step 4a, 2026-12-06) and merged with the user's overrides, so there is one
+  file per concern and no unbind-then-rebind. It still calls Omarchy's `omarchy-*` scripts
+  (on PATH from `$OMARCHY_PATH/bin`, set in `envs.lua`) and the Omarchy shell by name.
+  `monitors.lua` and `autostart.lua` are per-machine, so they live in
+  `hosts/<hostname>/config/hypr/` (see Monitors below).
+  - `hyprland.lua` is the entry point: sets up `package.path` and the module reload
+    (what Omarchy's `bootstrap.lua` did), then requires the modules in order.
+  - `lib/`: the `o` helpers (`o.bind`, `o.window`, ...), kept under Omarchy's names
+    because the shell and scripts call them (`o.workspaces.focus`, `o.workspace_mode`,
+    `o.bind_commands` for the keybindings menu).
+  - `session.lua` (Omarchy's autostart: shell, monitor watch, udiskie, post-boot hook,
+    the blank startup cursor in `startup-cursor.lua` + `cursors/`), `envs.lua` (Wayland
+    env, NVIDIA env from sysfs, `MANGOHUD=1` for the Game stats bar widget,
+    `MOZ_WAKE_LOCK_TYPE=WaylandIdleInhibit` so Firefox video blocks the screensaver),
+    `looknfeel.lua` (with the frozen theme's border colors), `input.lua`, `windows.lua`.
+  - `windows.lua` also sets `force_rgbx` on fullscreen Firefox windows, so Hyprland
+    ignores their alpha channel (the wallpaper showed faintly through black frames of
+    fullscreen YouTube), and tiles the main Steam window.
+  - `screensaver.lua`: `window.open`/`window.close` hooks so the screensaver only shows on
+    the monitor at 0,0. The others are switched off (DPMS, with `mouse_move_enables_dpms`
+    turned off while they're blanked) and their screensaver copy is made invisible. The
+    copy isn't closed, because closing one makes `omarchy-screensaver` kill all of them.
+  - `workspaces.lua`: one shared set of workspaces, 1-10 (not 4.5's per-monitor ones):
     Super+N shows workspace N on whichever monitor has it, and a new workspace opens on
-    the focused monitor unless `monitors.lua` pins it. Omarchy has no setting for this,
-    so the file replaces `o.workspaces.reconcile` (renumbering on start, reload and
-    hotplug), `focus`, `move_window` and `move_to_monitor`, rebinds the keys bound to
-    them, and deletes `~/.local/state/omarchy/monitor-workspaces`. Without that file
-    the bar lists 1-5 plus any others up to 10 on every monitor, as 4.0 did. Does
-    nothing before 4.5. See On update.
-  - `bindings.lua` unbinds 4.5's Alt+Space dictation toggle, which fired when Space was
+    the focused monitor unless `monitors.lua` pins it. It defines `o.workspaces`, which the
+    bar's workspace buttons call, and deletes `~/.local/state/omarchy/monitor-workspaces`;
+    without that file the bar lists 1-5 plus any others up to 10 on every monitor.
+  - `workspace-modes.lua`, `workspace-layouts.lua` (Super+L: tiling / scrolling /
+    floating per workspace), `toggles.lua` + `toggles/` (runtime flags), `pop.lua`,
+    `glass.lua`: copied from Omarchy unchanged apart from module names.
+  - `bindings.lua`: the keys kept in dotfiles' `thoughts/cachyos-keybindings.md`.
+  - `bindings.lua` leaves out 4.5's Alt+Space dictation toggle, which fired when Space was
     pressed during Left Alt push-to-talk, and keeps F9 (hold) and Super+Ctrl+X. They run
-    `omarchy-dictation`, which calls whichever backend is the default (see Dictation).
-  - `bindings.lua` binds Ctrl+Shift+Print to `wayscrollshot` (scrolling screenshots,
-    which Omarchy's screenshot tool can't do). Install it per machine with
-    `yay -S wayscrollshot-bin`; it ships no launcher entry. wayscrollshot runs
-    `grim -s 1`, which captures at logical size (blurry at scale 1.5), so the binding
-    puts `.config/wayscrollshot/grim` first on PATH, a wrapper that drops `-s`.
-  - `bindings.lua` rebinds Print and Super+Ctrl+Alt+C (the default screenshot binds)
-    to delete `~/.local/state/Omarchy/omasnap/shortcuts-hidden` before running
+    `omarchy-dictation` (see Dictation). It also loads Superwhisper's generated
+    `~/.config/superwhisper/shortcuts.lua` (what Omarchy's `dictation-backend.lua` did).
+  - `wayscrollshot` (scrolling screenshots) is no longer bound: Ctrl+Shift+Print was
+    dropped in the CachyOS keybinding list. `.config/wayscrollshot/grim` is still here.
+  - `bindings.lua` binds Print and Super+Ctrl+Alt+C (screenshot) to delete `~/.local/state/Omarchy/omasnap/shortcuts-hidden` before running
     `omarchy-capture-screenshot`. Omasnap writes that marker when its Shortcuts card is
     closed and then hides the card on every later capture (only `?` brings it back),
     so the rebind makes closing the card last for one capture only. Captures started
@@ -510,13 +515,10 @@ Things to check after updating Omarchy (`omarchy update`). Check the version wit
 
 - **After a Hyprland update: rebuild Hyprdrive** (see above) if it fails with a version mismatch.
 
-- **Check `global-workspaces.lua` still holds.** It overrides internals of
-  `default/hypr/monitor-workspaces.lua` and the keys in `default/hypr/bindings/tiling.lua`.
-  If either changed, compare them with it. Signs that it broke: Super+N goes to the
-  focused monitor's own workspace, `~/.local/state/omarchy/monitor-workspaces` comes back,
-  or workspaces numbered above 10 appear (`hyprctl workspaces`). Also check that the bar
-  (`shell/plugins/bar/widgets/Workspaces.qml`) still calls `o.workspaces.focus` and still
-  falls back to block 0 without the state file.
+- **Check the bar still calls `o.workspaces.focus`** (`shell/plugins/bar/widgets/Workspaces.qml`)
+  and still falls back to block 0 without `~/.local/state/omarchy/monitor-workspaces`;
+  `hypr/workspaces.lua` depends on both. The Hyprland config no longer reads
+  `default/hypr`, so Omarchy updates to it don't reach this machine.
 
 - **Re-sync `kyeotic.audio`.** A clone gets no upstream fixes. Compare it with the package
   (`config/omarchy/plugins/kyeotic.audio/` against

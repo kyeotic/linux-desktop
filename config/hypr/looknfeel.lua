@@ -1,55 +1,141 @@
--- Change the default Omarchy look'n'feel.
+-- Look and feel (from Omarchy's default/hypr/looknfeel.lua, with the frozen theme's
+-- border colors and the user's own tweaks folded in).
+-- Refer to https://wiki.hypr.land/Configuring/Basics/Variables/
 
--- https://wiki.hypr.land/Configuring/Basics/Variables/#general
--- hl.config({
---   general = {
---     -- No gaps between windows or borders.
---     gaps_in = 0,
---     gaps_out = 0,
---     border_size = 0,
---
---     -- Change to niri-like side-scrolling layout.
---     layout = "scrolling",
---   },
--- })
+-- Border colors from the tokyo-night theme (the active one, frozen).
+local active_border_color = "#7aa2f7"
+local inactive_border_color = "rgba(595959aa)"
 
--- https://wiki.hypr.land/Configuring/Basics/Variables/#decoration
 hl.config({
+  general = {
+    gaps_in = 5,
+    gaps_out = 10,
+    border_size = 2,
+
+    col = {
+      active_border = active_border_color,
+      inactive_border = inactive_border_color,
+    },
+
+    resize_on_border = true,
+    extend_border_grab_area = 8,
+    hover_icon_on_border = true,
+    allow_tearing = false,
+    layout = "dwindle",
+  },
+
   decoration = {
-    -- Use round window corners.
     rounding = 8,
 
     -- Dim unfocused windows (0.0 = no dim, 1.0 = fully dimmed).
     dim_inactive = true,
     dim_strength = 0.15,
+
+    shadow = {
+      enabled = false,
+    },
+
+    blur = {
+      enabled = false,
+    },
+  },
+
+  group = {
+    col = {
+      border_active = active_border_color,
+      border_inactive = inactive_border_color,
+    },
+
+    groupbar = {
+      font_size = 12,
+      font_family = "monospace",
+      font_weight_active = "ultraheavy",
+      font_weight_inactive = "normal",
+      indicator_height = 1,
+      indicator_gap = 5,
+      height = 22,
+      gaps_in = 5,
+      gaps_out = 0,
+      text_color = "rgb(ffffff)",
+      text_color_inactive = "rgba(ffffff90)",
+      col = {
+        active = "rgba(00000040)",
+        inactive = "rgba(00000020)",
+      },
+      gradients = true,
+      gradient_rounding = 0,
+      gradient_round_only_edges = false,
+    },
+  },
+
+  animations = {
+    enabled = true,
   },
 })
 
--- https://wiki.hypr.land/Configuring/Basics/Variables/#animations
--- hl.config({
---   animations = {
---     -- Disable all animations.
---     enabled = false,
---   },
--- })
+-- Default animations, see https://wiki.hypr.land/Configuring/Advanced-and-Cool/Animations/
+hl.curve("easeOutQuint", { type = "bezier", points = { { 0.23, 1 }, { 0.32, 1 } } })
+hl.curve("easeInOutCubic", { type = "bezier", points = { { 0.65, 0.05 }, { 0.36, 1 } } })
+hl.curve("linear", { type = "bezier", points = { { 0, 0 }, { 1, 1 } } })
+hl.curve("almostLinear", { type = "bezier", points = { { 0.5, 0.5 }, { 0.75, 1.0 } } })
+hl.curve("quick", { type = "bezier", points = { { 0.15, 0 }, { 0.1, 1 } } })
 
--- https://wiki.hypr.land/Configuring/Basics/Variables/#layout
--- hl.config({
---   layout = {
---     -- Avoid overly wide single-window layouts on wide screens.
---     single_window_aspect_ratio = { 1, 1 },
---   },
--- })
+hl.animation({ leaf = "global", enabled = true, speed = 10, bezier = "default" })
+hl.animation({ leaf = "border", enabled = true, speed = 5.39, bezier = "easeOutQuint" })
+hl.animation({ leaf = "windows", enabled = true, speed = 3.79, bezier = "easeOutQuint" })
+hl.animation({ leaf = "windowsIn", enabled = true, speed = 4.1, bezier = "easeOutQuint", style = "popin 87%" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.49, bezier = "linear", style = "popin 87%" })
+hl.animation({ leaf = "fadeIn", enabled = true, speed = 1.73, bezier = "almostLinear" })
+hl.animation({ leaf = "fadeOut", enabled = true, speed = 1.46, bezier = "almostLinear" })
+hl.animation({ leaf = "fade", enabled = true, speed = 3.03, bezier = "quick" })
+hl.animation({ leaf = "fadeSwitch", enabled = false })
+hl.animation({ leaf = "layers", enabled = true, speed = 3.81, bezier = "easeOutQuint" })
+hl.animation({ leaf = "layersIn", enabled = true, speed = 4, bezier = "easeOutQuint", style = "fade" })
+hl.animation({ leaf = "layersOut", enabled = true, speed = 1.5, bezier = "linear", style = "fade" })
+hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = 1.79, bezier = "almostLinear" })
+hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.39, bezier = "almostLinear" })
+hl.animation({ leaf = "workspaces", enabled = false })
 
--- https://wiki.hypr.land/Configuring/Layouts/Scrolling-Layout/
--- hl.config({
---   scrolling = {
---     -- See only one column per screen instead of two.
---     column_width = 0.97,
---   },
--- })
+hl.config({
+  dwindle = {
+    preserve_split = true,
+    force_split = 2,
+  },
 
--- Opt another application in to Omarchy's standard transparency.
--- Find its class with: hyprctl clients
--- o.transparent_window("my-app")
--- o.transparent_window("my-app", "0.9 0.85") -- Custom active/inactive opacity.
+  scrolling = {
+    column_width = 0.49,
+  },
+
+  master = {
+    new_status = "master",
+  },
+
+  misc = {
+    disable_hyprland_logo = true,
+    disable_splash_rendering = true,
+    background_color = "rgb(000000)",
+    disable_scale_notification = true,
+    focus_on_activate = true,
+    anr_missed_pings = 3,
+    on_focus_under_fullscreen = 1,
+    initial_workspace_tracking = 0,
+    -- Let a fresh shell re-acquire the session lock after the lock client
+    -- died, so omarchy-restart-shell can recover the LOCK failsafe.
+    allow_session_lock_restore = true,
+  },
+
+  cursor = {
+    hide_on_key_press = true,
+    warp_on_change_workspace = 1,
+  },
+
+  render = {
+    -- Keep HDR displays in SDR when a window goes fullscreen. Auto-switching
+    -- left SDR content looking washed out on the Pro Display XDR.
+    cm_auto_hdr = 0,
+  },
+
+  binds = {
+    hide_special_on_workspace_change = true,
+  },
+})
