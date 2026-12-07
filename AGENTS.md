@@ -37,7 +37,8 @@ skip it, and keep it updated. Update this file and `omarchy.md` when the layout 
 | `install` | `sudo system/apply`, then the host install (`SUDO=pkexec ./install` to use pkexec) | dotfiles' `install_apps`, or by hand |
 
 `system/apply` runs as root and is idempotent. It also sets up hibernation (btrfs swapfile =
-RAM, fstab, initramfs resume hook, `resume=` kernel args with the computed offset).
+RAM, fstab, initramfs resume hook, `resume=` kernel args with the computed offset) and mounts the
+ext4 partition labelled `ark` (the Steam library, kept across reinstalls) at `/ark`.
 **`system/apply --check` changes nothing and reports what would change; run it first** (it
 reports 0 pending on omanir). It deliberately leaves alone what each install generates: the
 root/LUKS kernel cmdline, `/etc/default/limine`, Omarchy's own `/etc` files.

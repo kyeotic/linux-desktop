@@ -15,6 +15,7 @@
 #   Limine      the colors and branding above the first boot entry in /boot/limine.conf
 #               (system/boot/limine-header.conf)
 #   firewall    the ufw rules in hosts/<hostname>/ufw-rules
+#   /ark        the fstab line and mount for the ext4 partition labelled ark (Steam library)
 #
 # Not managed: the kernel cmdline the installer wrote (root device, LUKS UUID), which
 # differs per install. Run by ../install.
@@ -224,6 +225,37 @@ if [[ -f $rules ]]; then
         ((check)) || ufw allow from "$from" to any port "$ports" proto "$proto" comment "$comment"
       fi
     done <"$rules"
+  fi
+fi
+
+# --- Ark (Steam library partition) ----------------------------------------------------
+
+# An ext4 partition labelled "ark", kept across OS reinstalls. Mounted at /ark by UUID with
+# nofail, so a missing disk never blocks boot; owned by whoever owns this repo.
+if ! ark_dev=$(blkid -L ark); then
+  echo "skip      /ark: no partition labelled ark"
+else
+  if grep -Eq '^[^#]*[[:space:]]/ark[[:space:]]' /etc/fstab; then
+    ok "fstab /ark line"
+  else
+    changing "add /ark ($ark_dev) to /etc/fstab"
+    if ((!check)); then
+      cp -a /etc/fstab "/etc/fstab.$(date +%Y%m%d%H%M%S).back"
+      printf '\n# Steam library (linux-desktop: ark partition)\nUUID=%s /ark ext4 defaults,noatime,nofail,x-systemd.device-timeout=10s 0 2\n' \
+        "$(blkid -s UUID -o value "$ark_dev")" >>/etc/fstab
+      systemctl daemon-reload
+    fi
+  fi
+
+  if mountpoint -q /ark; then
+    ok "/ark mounted"
+  else
+    changing "mount /ark"
+    if ((!check)); then
+      mkdir -p /ark
+      mount /ark
+      chown "$(stat -c %U:%G "$root")" /ark
+    fi
   fi
 fi
 
