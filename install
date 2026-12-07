@@ -1,27 +1,22 @@
 #!/usr/bin/env bash
 
-# System setup for the Linux desktop that stow can't do. Idempotent.
+# Set up this Linux desktop beyond what stow links. Idempotent.
 #
 # Dotfiles' scripts/install_apps runs this when the repo is cloned at
-# ~/dev/linux-desktop (or $LINUX_DESKTOP_ROOT). Run it by hand after changing
-# anything under system/. The ~/.config and ~ files are linked by dotfiles'
-# scripts/stow, not here.
+# ~/dev/linux-desktop (or $LINUX_DESKTOP_ROOT). The ~/.config and ~ files, including
+# hosts/<hostname>/config, are linked by dotfiles' scripts/stow, not here.
+#
+#   1. system/apply (as root): /etc files, hibernation, Limine header, firewall.
+#      SUDO=pkexec ./install uses pkexec instead of sudo.
+#   2. hosts/<hostname>/install (as you), if this machine has one.
 
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# udev rules (e.g. Keychron WebHID access, hiding the foot pedal's game pad).
-# Copied, not symlinked: udev can read rules before /home is mounted.
-udev_changed=0
-for rule in "$root"/system/udev/rules.d/*.rules; do
-  dest="/etc/udev/rules.d/$(basename "$rule")"
-  if ! cmp -s "$rule" "$dest"; then
-    sudo install -m 644 "$rule" "$dest"
-    udev_changed=1
-  fi
-done
-if ((udev_changed)); then
-  sudo udevadm control --reload-rules
-  sudo udevadm trigger
+${SUDO:-sudo} "$root/system/apply"
+
+host_install="$root/hosts/$(uname -n)/install"
+if [[ -x $host_install ]]; then
+  "$host_install"
 fi

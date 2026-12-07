@@ -1,0 +1,234 @@
+#!/usr/bin/env bash
+
+# Bring this machine's OS config in line with the repo. Run as root; idempotent.
+#
+#   system/apply           make the changes
+#   system/apply --check   only report what would change; changes nothing
+#
+# What it manages:
+#   /etc        every file under system/etc/ and hosts/<hostname>/etc/ is copied to the
+#               same path under /etc (root:root 0644), then udev or systemd is reloaded
+#               if any of their files changed
+#   hibernation btrfs swapfile the size of RAM at /swap/swapfile, its fstab line, the
+#               initramfs resume hook and the resume= kernel arguments (Limine drop-in),
+#               ported from Omarchy's omarchy-hibernation-setup
+#   Limine      the colors and branding above the first boot entry in /boot/limine.conf
+#               (system/boot/limine-header.conf)
+#   firewall    the ufw rules in hosts/<hostname>/ufw-rules
+#
+# Not managed: the kernel cmdline the installer wrote (root device, LUKS UUID), which
+# differs per install. Run by ../install.
+
+set -euo pipefail
+
+check=0
+case ${1:-} in
+  --check) check=1 ;;
+  "") ;;
+  *) echo "Usage: system/apply [--check]" >&2; exit 1 ;;
+esac
+
+if ((EUID != 0)); then
+  echo "system/apply must run as root (sudo or pkexec)" >&2
+  exit 1
+fi
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+host="$(uname -n)"
+host_dir="$root/hosts/$host"
+pending=0
+
+ok() { echo "ok        $*"; }
+changing() {
+  if ((check)); then
+    echo "would     $*"
+  else
+    echo "changing  $*"
+  fi
+  pending=$((pending + 1))
+}
+
+# --- /etc ---------------------------------------------------------------------------
+
+udev_changed=0 systemd_changed=0
+etc_sources=("$root/system/etc")
+[[ -d $host_dir/etc ]] && etc_sources+=("$host_dir/etc")
+
+for src_root in "${etc_sources[@]}"; do
+  while IFS= read -r -d '' src; do
+    rel=${src#"$src_root/"}
+    dest="/etc/$rel"
+    if cmp -s "$src" "$dest"; then
+      ok "/etc/$rel"
+      continue
+    fi
+    changing "/etc/$rel"
+    ((check)) && continue
+    install -D -m 644 -o root -g root "$src" "$dest"
+    case $rel in
+      udev/*) udev_changed=1 ;;
+      systemd/*) systemd_changed=1 ;;
+    esac
+  done < <(find "$src_root" -type f -print0 | sort -z)
+done
+
+if ((udev_changed)); then
+  udevadm control --reload-rules
+  udevadm trigger
+fi
+((systemd_changed)) && systemctl daemon-reload
+
+# --- Hibernation --------------------------------------------------------------------
+
+swap_subvol=/swap
+swap_file=/swap/swapfile
+resume_dropin=/etc/limine-entry-tool.d/resume.conf
+rebuild=0
+
+# The device resume= names: a device-mapper name (encrypted root) is stable; anything
+# else is named by filesystem UUID, since kernel names follow probe order.
+resume_device() {
+  local source uuid
+  source=$(findmnt -no SOURCE -T "$swap_file" | sed 's/\[.*\]//')
+  if [[ $source != /dev/mapper/* ]] && uuid=$(findmnt -no UUID -T "$swap_file") && [[ -n $uuid ]]; then
+    echo "UUID=$uuid"
+  else
+    echo "$source"
+  fi
+}
+
+# The initramfs hooks mkinitcpio would use, with every conf.d drop-in applied.
+initramfs_hooks() {
+  (
+    # shellcheck disable=SC1091
+    source /etc/mkinitcpio.conf
+    for f in /etc/mkinitcpio.conf.d/*.conf; do
+      # shellcheck disable=SC1090
+      [[ -f $f ]] && source "$f"
+    done
+    echo " ${HOOKS[*]} "
+  )
+}
+
+if [[ ! -f /sys/power/image_size ]]; then
+  echo "skip      hibernation: not supported on this machine"
+elif [[ $(findmnt -no FSTYPE /) != btrfs ]]; then
+  echo "skip      hibernation: root is not btrfs"
+else
+  if btrfs subvolume show "$swap_subvol" &>/dev/null; then
+    ok "swap subvolume $swap_subvol"
+  else
+    changing "create swap subvolume $swap_subvol (no copy-on-write)"
+    if ((!check)); then
+      btrfs subvolume create "$swap_subvol"
+      chattr +C "$swap_subvol"
+    fi
+  fi
+
+  if swaplabel "$swap_file" &>/dev/null; then
+    ok "swapfile $swap_file"
+  else
+    mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+    changing "create swapfile $swap_file ($((mem_kb / 1024 / 1024)) GiB, the size of RAM)"
+    ((check)) || btrfs filesystem mkswapfile -s "${mem_kb}k" "$swap_file"
+  fi
+
+  if grep -Fq "$swap_file" /etc/fstab; then
+    ok "fstab swap line"
+  else
+    changing "add $swap_file to /etc/fstab"
+    if ((!check)); then
+      cp -a /etc/fstab "/etc/fstab.$(date +%Y%m%d%H%M%S).back"
+      printf '\n# Btrfs swapfile for system hibernation\n%s none swap defaults,pri=0 0 0\n' "$swap_file" >>/etc/fstab
+    fi
+  fi
+
+  if swapon --show=NAME --noheadings | grep -Fxq "$swap_file"; then
+    ok "swapfile active"
+  else
+    changing "swapon $swap_file"
+    ((check)) || swapon -p 0 "$swap_file"
+  fi
+
+  # A systemd-based initramfs resumes on its own; the busybox one needs the resume hook.
+  hooks=$(initramfs_hooks)
+  if [[ $hooks == *" systemd "* || $hooks == *" resume "* ]]; then
+    ok "initramfs resumes from hibernation"
+  else
+    changing "add the resume hook (/etc/mkinitcpio.conf.d/resume.conf)"
+    if ((!check)); then
+      echo "HOOKS+=(resume)" >/etc/mkinitcpio.conf.d/resume.conf
+      rebuild=1
+    fi
+  fi
+
+  # Only once the swapfile exists: its offset is where resume looks for the image.
+  if swaplabel "$swap_file" &>/dev/null; then
+    offset=$(btrfs inspect-internal map-swapfile -r "$swap_file")
+    want="KERNEL_CMDLINE[default]+=\" resume=$(resume_device) resume_offset=$offset\""
+    if ! command -v limine-entry-tool >/dev/null; then
+      echo "manual    add to the kernel cmdline: resume=$(resume_device) resume_offset=$offset"
+    elif [[ -f $resume_dropin && $(<"$resume_dropin") == "$want" ]]; then
+      ok "$resume_dropin (resume_offset=$offset)"
+    else
+      changing "$resume_dropin (resume_offset=$offset)"
+      if ((!check)); then
+        mkdir -p "${resume_dropin%/*}"
+        echo "$want" >"$resume_dropin"
+        rebuild=1
+      fi
+    fi
+  fi
+
+  if ((rebuild)); then
+    if command -v limine-mkinitcpio >/dev/null; then
+      limine-mkinitcpio
+    else
+      mkinitcpio -P
+    fi
+  fi
+fi
+
+# --- Limine colors and branding -----------------------------------------------------
+
+limine_conf=/boot/limine.conf
+header="$root/system/boot/limine-header.conf"
+if [[ ! -f $limine_conf ]]; then
+  echo "skip      Limine header: no $limine_conf"
+elif cmp -s "$header" <(awk '/^\//{exit} {print}' "$limine_conf"); then
+  ok "$limine_conf header"
+else
+  changing "$limine_conf header (backup: $limine_conf.header-backup)"
+  if ((!check)); then
+    cp -a "$limine_conf" "$limine_conf.header-backup"
+    tmp=$(mktemp "$limine_conf.XXXXXX")
+    { cat "$header"; awk 'f || /^\// {f = 1; print}' "$limine_conf"; } >"$tmp"
+    chmod --reference="$limine_conf" "$tmp"
+    mv -f "$tmp" "$limine_conf"
+  fi
+fi
+
+# --- Firewall -----------------------------------------------------------------------
+
+rules="$host_dir/ufw-rules"
+if [[ -f $rules ]]; then
+  if ! command -v ufw >/dev/null; then
+    echo "skip      firewall: ufw not installed"
+  else
+    while IFS=$'\t' read -r proto ports from comment; do
+      [[ -z $proto || $proto == \#* ]] && continue
+      if grep -q "^### tuple ### allow $proto $ports 0.0.0.0/0 any $from in" /etc/ufw/user.rules 2>/dev/null; then
+        ok "ufw allow $proto $ports from $from"
+      else
+        changing "ufw allow $proto $ports from $from"
+        ((check)) || ufw allow from "$from" to any port "$ports" proto "$proto" comment "$comment"
+      fi
+    done <"$rules"
+  fi
+fi
+
+if ((check)); then
+  echo "$pending change(s) pending"
+else
+  echo "$pending change(s) made"
+fi

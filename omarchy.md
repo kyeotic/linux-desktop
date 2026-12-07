@@ -1,12 +1,11 @@
 # Omarchy
 
-Everything in these dotfiles that only applies to Omarchy machines. Not every machine
-runs Omarchy, so `AGENTS.md` stays platform-general and points here.
+How the Omarchy desktop in this repo is set up, and what to know when changing it. Moved
+from dotfiles on 2026-12-06; repo layout and rules are in `AGENTS.md`.
 
-"Config in the repo" covers the Omarchy files the dotfiles stow. The rest is setup to
-do on every Omarchy machine that the dotfiles can't (or shouldn't) do on their own:
-per-machine files that stay out of the repo, and one-time manual steps. Run
-`scripts/init` (or `scripts/install_apps` + `scripts/stow`) first.
+"Config in the repo" covers the files this repo links or installs. The rest is reference for
+one-time setup and known problems. `scripts/...` below means dotfiles' scripts
+(`~/dotfiles/scripts/`), which link this repo (`stow`) and run its `./install`.
 
 ## Config in the repo
 
@@ -26,11 +25,10 @@ review with `git diff`. After `omarchy refresh`, run `scripts/stow-drift` yourse
 Running only `scripts/stow` would move the copies to `~/.local/state/dotfiles/backup/`
 and restore the repo version.
 
-### `.config/` (stowed on every machine, used only on Omarchy)
+### `config/` (linked to `~/.config` wherever this repo is cloned)
 
 - **`hypr/*.lua`**: Hyprland user overrides. `monitors.lua` and `autostart.lua` are
-  deliberately NOT in the repo, since monitor/workspace layout and startup apps are
-  per-machine. They stay local files in `~/.config/hypr` (see Monitors below).
+  per-machine, so they live in `hosts/<hostname>/config/hypr/` (see Monitors below).
   - `hyprland.lua` sets `MANGOHUD=1` for all Vulkan apps (see Game stats bar widget).
   - `hyprland.lua` has `window.open`/`window.close` hooks so the Omarchy screensaver only
     shows on the monitor at 0,0. The others are switched off (DPMS, with
@@ -81,17 +79,13 @@ and restore the repo version.
   file is linked: the rest of `defaults/` (`dictation`, `dictation.lock`) is per machine.
 - **`omarchy/bar/scripts/gamestats`** and **`MangoHud/MangoHud.conf`**: the game stats
   bar widget (see Game stats bar widget below).
-- **`voxtype/`**: the old dictation backend, kept as a fallback (see Dictation). `paste-hook` pastes output per window type (and adds a
-  leading space when the previous dictation went to the same window within 60s), and
-  `ollama-cleanup` post-processes transcripts with a local Ollama model (see Dictation
-  below).
 - **Neovim isn't in the repo.** Omarchy's `omarchy-nvim` package owns `~/.config/nvim`
   (restore with `omarchy-nvim-setup` / `omarchy-nvim-refresh`).
 
-### `home/`
+### `home/` (linked to `~`) and `zsh/`
 
-- **`.zsh_omarchy`** holds Omarchy-only shell functions. `.zshrc` sources it only when
-  `omarchy` is on PATH, so it's stowed everywhere but loads only here.
+- **`zsh/omarchy.zsh`** (not stowed) holds Omarchy-only shell functions. Dotfiles' `.zshrc`
+  sources every `zsh/*.zsh` in this repo; this one returns early unless `omarchy` is on PATH.
   - `update-amp` installs the latest `amp-desktop-bin` from the omarchy repo without
     syncing pacman's databases. It reads the current filename from the live `omarchy.db`
     (repo URL from `pacman-conf --repo omarchy Server`) and runs `yay -U` on that file, so
@@ -111,7 +105,7 @@ and restore the repo version.
   launcher to force XWayland (`--ozone-platform=x11`). Omarchy's
   `ELECTRON_OZONE_PLATFORM_HINT=wayland` otherwise breaks Discord keybind recording.
 
-### Steam Controller push-to-talk (`config-linux/steam-ptt/`, Linux only)
+### Steam Controller push-to-talk (`config/steam-ptt/`)
 
 A Steam Controller back button can't be bound through Steam Input: its keyboard output
 never reaches Hyprland. On the desktop Steam types with XTest (XWayland only), and in
@@ -137,7 +131,7 @@ systemctl --user daemon-reload && systemctl --user enable --now steam-ptt.servic
 Reading `/dev/hidraw*` and writing `/dev/uinput` rely on the logind seat ACL
 (`getfacl /dev/hidraw3 /dev/uinput`).
 
-### Stow drift toast (`config-linux/systemd/user/dotfiles-drift-watch.service`)
+### Stow drift toast (in dotfiles: `config-linux/systemd/user/dotfiles-drift-watch.service`)
 
 Runs `scripts/stow-drift-watch`, modeled on Omarchy's `omarchy-crash-watch`. It watches the
 real directories that hold stowed files (`inotifywait`, from `omarchy-base`) and, when one
@@ -152,7 +146,7 @@ toast only names the command to run. `scripts/install_apps` enables it on Omarch
 - It watches the directories that existed when it started. After stowing a file into a
   new directory, `systemctl --user restart dotfiles-drift-watch`
 
-### `config-linux/omarchy/` (Linux only)
+### `config/omarchy/` hooks, plugins and theme
 
 - **`hooks/post-update.d/stow-drift`**: runs `scripts/stow-drift` after `omarchy update`.
   `omarchy-update` runs it after the migrations, so a config a migration replaced with a real
@@ -181,12 +175,11 @@ toast only names the command to run. `scripts/install_apps` enables it on Omarch
   The id is fixed in the repo and doesn't follow `$USER`. Edits to the stowed plugin don't
   hot-reload, and neither does `rescanPlugins`, so run `omarchy restart shell`. See On update.
 
-### udev rules (`config-linux/udev/rules.d/`, installed on Omarchy)
+### udev rules (`system/etc/udev/rules.d/`, installed by `system/apply`)
 
-On Omarchy, `scripts/install_apps` copies each `*.rules` file here into
-`/etc/udev/rules.d/` when it is missing or has changed, then reloads udev and re-triggers
-devices. It copies rather than links because udev can read rules before `/home` is
-mounted. Stow also links the dir into `~/.config/udev/`, which nothing reads.
+`system/apply` copies each `*.rules` file into `/etc/udev/rules.d/` when it is missing or has
+changed, then reloads udev and re-triggers devices. It copies rather than links because
+udev can read rules before `/home` is mounted.
 
 - **`70-keychron.rules`**: tags Keychron (`3434`) hidraw nodes `uaccess` so
   launcher.keychron.com (WebHID) can open the keyboard. Without it the browser lists the
@@ -209,9 +202,11 @@ mounted. Stow also links the dir into `~/.config/udev/`, which nothing reads.
   A change to the rule only reaches an already-plugged pedal after a re-plug: udev
   never takes back an ACL it already granted.
 
-## Monitors (`~/.config/hypr/monitors.lua`, machine-local)
+## Monitors (`hosts/<hostname>/config/hypr/monitors.lua`)
 
-`monitors.lua` is deliberately not in the repo. Omarchy installs a default one.
+Per machine, linked only on that host (`hosts/omanir/config/hypr/monitors.lua` here). On a new
+machine without one, Omarchy installs a default. Omarchy's display panel rewrites it with
+`mv`, which replaces the link; the drift toast then offers to copy it back.
 
 - **Pin the refresh rate.** `mode = "preferred"` can pick 60Hz on high-refresh
   monitors (it did on the ASUS PG27UCDM, which does 240Hz). List the real modes with
@@ -274,7 +269,7 @@ two problems:
   game read the portrait size as "the main display" and stretched it onto DP-3.
   - Fix now: `xrandr --output DP-3 --primary`, then fully quit and relaunch the game.
     The primary shows a `*` in `xrandr --listmonitors` (`+*DP-3`).
-  - Fix at login: add this to `~/.config/hypr/autostart.lua` (machine-local). It
+  - Fix at login: add this to `hosts/<hostname>/config/hypr/autostart.lua` (done on omanir). It
     retries until XWayland is up:
     ```lua
     hl.on("hyprland.start", function()
@@ -349,17 +344,15 @@ dotfiles (`.config/MangoHud/`, `.config/omarchy/bar/scripts/gamestats`,
 `MANGOHUD=1 vkcube --wsi wayland` and run `~/.config/omarchy/bar/scripts/gamestats`.
 It should print JSON while vkcube runs and nothing about 3s after it closes.
 
-### Steam Remote Play / Steam Link through UFW (machine-local)
+### Steam Remote Play / Steam Link through UFW (`hosts/omanir/ufw-rules`)
 
 Omarchy turns on UFW (the local host firewall, not the router) with incoming traffic
 dropped by default. That blocks Steam on other LAN machines from finding and connecting to
 this one, and replies to the Steam Link app's host discovery. Open Steam's ports to the
 LAN only (nothing changes on the WAN, since there's no port forward on the gateway):
 
-```bash
-pkexec ufw allow from 192.168.0.0/24 to any port 27031:27036 proto udp comment 'Steam Remote Play / Steam Link (LAN)'
-pkexec ufw allow from 192.168.0.0/24 to any port 27036:27037 proto tcp comment 'Steam Remote Play / Steam Link (LAN)'
-```
+`system/apply` adds the rules listed in `hosts/<hostname>/ufw-rules` (on omanir: UDP
+27031–27036 and TCP 27036–27037 from 192.168.0.0/24). It never removes rules.
 
 UDP 27036 is discovery, UDP 27031–27035 carries the stream, TCP 27036–27037 sets it up.
 Undo with `pkexec ufw delete allow …` and the same arguments. Check for anything still
@@ -391,54 +384,20 @@ superwhisper models select offline
   files, which would replace a stow link.
 - Superwhisper's own toggle shortcut (Ctrl+Alt+Space) isn't used; the Hyprland keys above are.
 
-## Voxtype (fallback dictation)
+## Voxtype
 
-Voxtype is still installed on `omanir`, with `voxtype.service` disabled. Switch back with
-`omarchy default dictation voxtype`, which runs Omarchy's Voxtype installer: it keeps the stowed
-`config.toml`, downloads the model if missing and re-enables the service. Superwhisper keeps
-running alongside until `systemctl --user disable --now superwhisper`. The sections below apply
-only when Voxtype is the backend.
+Dropped on 2026-12-06 (its config was removed from the repo); Superwhisper is the only
+dictation backend. The package and its models may still be installed on omanir.
 
-### Dictation engine (voxtype + Parakeet)
-
-`.config/voxtype/config.toml` uses the Parakeet engine (English-only, CUDA), loaded on
-demand so it holds no VRAM between recordings. Parakeet needs voxtype's ONNX binary and the
-model, so set both up per machine:
-
-```
-pkexec voxtype setup onnx --enable   # rewrites /usr/bin/voxtype to the ONNX (CUDA) binary
-voxtype setup --download --model parakeet-tdt-0.6b-v2
-systemctl --user restart voxtype
-```
-
-`voxtype setup onnx --disable` goes back to the Whisper (Vulkan) binary; set `engine = "whisper"` too.
-
-### Dictation cleanup (voxtype + Ollama)
-
-Voxtype pipes each transcript through `~/.config/voxtype/ollama-cleanup`, which fixes
-punctuation, drops filler words, and applies self-corrections ("at 3, no wait, at 4")
-with a small local model. It needs `ollama` (`ollama-cuda` on NVIDIA) and a one-time model
-download per machine:
-
-```
-~/.config/voxtype/ollama-cleanup setup
-systemctl --user restart voxtype
-```
-
-The script starts its own Ollama (`voxtype-ollama.service`) when recording starts and
-stops it after 10 minutes without dictation, so the system `ollama.service` can stay
-disabled. If Ollama isn't installed or the model is missing, dictation still works
-with the raw transcript. Change the model with `model=` in the script, then re-run
-`setup`.
-
-## Suspend on NVIDIA (`omanir`, machine-local)
+## Suspend on NVIDIA (`hosts/omanir/etc/`)
 
 Suspend sometimes never happens: Xwayland gets stuck in the NVIDIA driver
 (`kgmmuInvalidateTlb`), refuses to freeze, and the kernel gives up after ~4 minutes,
 leaving the lock screen up. This is NVIDIA/open-gpu-kernel-modules#1329 (open modules
 610.57.04, no fix yet). Details and history in `thoughts/nvidia-suspend-freeze.md`.
 
-- **Experimental override:** `/etc/systemd/system/systemd-suspend.service.d/20-freeze-user-sessions.conf`
+- **Experimental override** (installed by `system/apply` from `hosts/omanir/etc/`):
+  `/etc/systemd/system/systemd-suspend.service.d/20-freeze-user-sessions.conf`
   sets `SYSTEMD_SLEEP_FREEZE_USER_SESSIONS=true`, overriding `nvidia-utils`'
   `10-nvidia-no-freeze-session.conf`, so systemd freezes apps before the driver's kernel
   suspend notifier runs. Undo by deleting it and running `systemctl daemon-reload`. Remove
@@ -512,13 +471,13 @@ checkout rather than stowed. `hyprland.lua` requires `hypr.hyprdrive` only if
 `~/.config/hypr/hyprdrive.lua` exists, so machines without it are unaffected. The installer
 sees that `require` and doesn't append its own.
 
-```bash
-git clone https://github.com/dragosol/hyprdrive-omarchy.git ~/dev/hyprdrive-omarchy
-cd ~/dev/hyprdrive-omarchy
-git checkout "$(git tag --list 'v*' --sort=-v:refname | head -1)"   # latest release
-make all && make install
-hyprctl plugin load ~/.local/lib/hyprdrive/hyprdrive.so && hyprctl reload
-```
+`hosts/omanir/install` (run by `./install`) builds and installs the pinned tag
+(`hyprdrive_tag`, v1.9.33) into `~/dev/hyprdrive-omarchy`, and does nothing when that tag is
+already installed. To update, change the tag and run it.
+
+**Never stow or symlink the fragments.** The loader finds them with `find -type f`, which
+skips symlinks: linked fragments silently don't load, and a reload then unloads the plugin
+(Hyprland segfaulted that way on 2026-12-06).
 
 `make install` writes only machine-local files: `~/.local/lib/hyprdrive/`, the loader
 `~/.config/hypr/hyprdrive.lua`, fragments in `~/.config/hypr/hyprdrive/` (hand edits go below
@@ -560,7 +519,7 @@ Things to check after updating Omarchy (`omarchy update`). Check the version wit
   falls back to block 0 without the state file.
 
 - **Re-sync `kyeotic.audio`.** A clone gets no upstream fixes. Compare it with the package
-  (`config-linux/omarchy/plugins/kyeotic.audio/` against
+  (`config/omarchy/plugins/kyeotic.audio/` against
   `/usr/share/omarchy/shell/plugins/panels/audio/`, and `AudioSlider.qml` against
   `/usr/share/omarchy/shell/Ui/PanelSlider.qml`). If upstream changed, copy `Panel.qml` and
   `Model.js` again, rename the three `PanelSlider` uses and re-apply the height cap. Once
