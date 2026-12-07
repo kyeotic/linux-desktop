@@ -10,6 +10,9 @@ hl.config({
     -- such option; it's defined in /etc/xkb (system/etc/xkb in this repo).
     kb_options = "omarchy:shift_caps_compose",
     kb_rules = "",
+    -- Focus follows the mouse: hovering a window focuses it, no click needed. The user
+    -- wants this kept. workspace-modes.lua turns it off (click to focus) on floating
+    -- workspaces only, where overlapping windows would steal focus; that's wanted too.
     follow_mouse = 1,
 
     -- Lower mouse sensitivity (range -1.0 to 1.0, default 0), no acceleration.
