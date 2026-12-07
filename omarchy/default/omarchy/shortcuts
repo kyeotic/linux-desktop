@@ -9,14 +9,7 @@
 # omarchy-brightness-display command instead.
 menu root
 menu apps
-menu capture
-menu toggle
-menu hardware
 menu system
-menu background
-menu theme
-menu share
-menu reminder-set
 panel omarchy.clipboard
 panel omarchy.emojis
 panel omarchy.audio
