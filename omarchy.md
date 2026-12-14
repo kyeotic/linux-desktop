@@ -64,8 +64,8 @@ and restore the repo version.
     pressed during Left Alt push-to-talk, and keeps F9 (hold) and Super+Ctrl+X. They run
     `omarchy-dictation` (see Dictation). It also loads Superwhisper's generated
     `~/.config/superwhisper/shortcuts.lua` (what Omarchy's `dictation-backend.lua` did).
-  - `wayscrollshot` (scrolling screenshots) is no longer bound: Ctrl+Shift+Print was
-    dropped in the CachyOS keybinding list. `.config/wayscrollshot/grim` is still here.
+  - `wayscrollshot` (scrolling screenshots) is gone: Ctrl+Shift+Print was dropped in the
+    CachyOS keybinding list, and its grim wrapper was removed.
   - `bindings.lua` binds Print and Super+Ctrl+Alt+C (screenshot) to delete `~/.local/state/Omarchy/omasnap/shortcuts-hidden` before running
     `omarchy-capture-screenshot`. Omasnap writes that marker when its Shortcuts card is
     closed and then hides the card on every later capture (only `?` brings it back),
@@ -311,8 +311,9 @@ Add `-r 240` to cap at the monitor's refresh rate.
 ### Game stats bar widget (MangoHud)
 
 The bar shows `CPU · GPU · VRAM · FPS` while a game runs. All config is in the
-dotfiles (`.config/MangoHud/`, `.config/omarchy/bar/scripts/gamestats`,
-`MANGOHUD=1` in `.config/hypr/hyprland.lua`); `install_apps` installs `mangohud`.
+repo (`config/MangoHud/`, `config/omarchy/bar/scripts/gamestats`,
+`MANGOHUD=1` in `config/hypr/hyprland.lua`); `mangohud` itself is a `system` entry in
+dotfiles' `packages.yaml`.
 
 **First-time setup on a new machine:**
 - **Log out and back in** after the first stow. `MANGOHUD=1` is set by Hyprland,

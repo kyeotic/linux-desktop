@@ -26,7 +26,7 @@ skip it, and keep it updated. Update this file and `omarchy.md` when the layout 
 
 | Path | What | How it gets applied |
 |---|---|---|
-| `config/` | `~/.config` files: `hypr/`, `omarchy/` (shell.json, bar scripts, hooks, plugins, theme), `MangoHud/`, `steam-ptt/`, `wayscrollshot/`, `systemd/user/` | linked by dotfiles' `scripts/stow` |
+| `config/` | `~/.config` files: `hypr/`, `omarchy/` (shell.json, bar scripts, hooks, plugins, theme), `MangoHud/`, `steam-ptt/`, `systemd/user/` | linked by dotfiles' `scripts/stow` |
 | `home/` | `~` files (`.local/share/applications/discord.desktop`) | linked by `scripts/stow` |
 | `omarchy/` | frozen copy of Omarchy 4.5.0-3 (`bin/` scripts, `shell/` QML, `default/` assets, trimmed menu in `default/omarchy/omarchy-menu.jsonc`); never synced with upstream | used as `OMARCHY_PATH` via `/etc/omarchy.conf` (`hosts/omanir/etc/omarchy.conf`, Omarchy's dev-link mechanism), so its `bin/` comes first on PATH |
 | `hosts/<hostname>/config/` | this machine's `~/.config` files (omanir: `hypr/monitors.lua`, `hypr/autostart.lua`, loaded with `o.require_optional`) | linked by `scripts/stow` on that host only (`uname -n`) |
